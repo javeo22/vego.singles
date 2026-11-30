@@ -233,12 +233,32 @@ export default function CartPanel() {
               </div>
               <section className="order-summary">
                 <h3>Resumen del pedido</h3>
+                <div className="delivery-choice">
+                  <label className="ops-field">
+                    Entrega
+                    <select
+                      value={fulfillment}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setRequestError("");
+                        setFulfillment(e.target.value as FulfillmentMethod);
+                      }}
+                    >
+                      {fulfillmentMethods.map((method) => (
+                        <option key={method} value={method}>
+                          {fulfillmentLabel(method)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <p className="delivery-hint">{deliveryMessage(fulfillment)}</p>
+                </div>
                 <div className="summary-row">
                   <span>Subtotal</span>
                   <strong>{formatPrice(subtotal)}</strong>
                 </div>
                 <div className="summary-row">
-                  <span>Entrega</span>
+                  <span>Envío</span>
                   <span>
                     {fulfillment === "pickup"
                       ? "Sin costo de envío"
@@ -253,36 +273,18 @@ export default function CartPanel() {
                   </span>
                   <strong>{formatPrice(subtotal)}</strong>
                 </div>
-                <label className="ops-field">
-                  Entrega
-                  <select
-                    value={fulfillment}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setRequestError("");
-                      setFulfillment(e.target.value as FulfillmentMethod);
-                    }}
-                  >
-                    {fulfillmentMethods.map((method) => (
-                      <option key={method} value={method}>
-                        {fulfillmentLabel(method)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="small-note">{deliveryMessage(fulfillment)}</p>
                 {requestError && (
-                  <>
+                  <div className="checkout-error-box">
                     <p role="alert" className="ops-error">
                       {requestError}
                     </p>
                     <button
-                      className="button secondary"
+                      className="button secondary checkout-fallback"
                       onClick={directCheckout}
                     >
                       Continuar por WhatsApp
                     </button>
-                  </>
+                  </div>
                 )}
                 <button
                   className="button checkout-button"
@@ -294,13 +296,12 @@ export default function CartPanel() {
                     : samples || unconfirmed
                       ? "Consultar disponibilidad"
                       : "Comprar por WhatsApp"}
-                  <ArrowRight size={22} />
+                  <ArrowRight size={20} />
                 </button>
-                <p className="checkout-caption">No necesitas una cuenta.</p>
                 <p className="checkout-note">
                   {samples
-                    ? "Precios de referencia. Confirma disponibilidad por WhatsApp."
-                    : "Confirma disponibilidad y entrega por WhatsApp."}
+                    ? "No necesitas cuenta. Precios de referencia; confirma disponibilidad por WhatsApp."
+                    : "No necesitas cuenta. Confirma disponibilidad y entrega por WhatsApp."}
                 </p>
               </section>
             </>

@@ -212,6 +212,7 @@ export default function Catalog({
           TCG
           <select
             value={game}
+            data-active={game !== "all" ? "true" : undefined}
             onChange={(event) =>
               updateFilters({ game: event.target.value, all: true })
             }
@@ -242,6 +243,7 @@ export default function Catalog({
               {label}
               <select
                 value={filters[field]}
+                data-active={filters[field] ? "true" : undefined}
                 disabled={field === "set" && game === "all" && !filters.set}
                 onChange={(event) =>
                   updateFilters({ [field]: event.target.value })
@@ -280,6 +282,7 @@ export default function Catalog({
               {label}
               <select
                 value={filters[field]}
+                data-active={filters[field] ? "true" : undefined}
                 onChange={(event) =>
                   updateFilters({ [field]: event.target.value })
                 }
@@ -348,25 +351,33 @@ export default function Catalog({
                 {item.card_printings?.canonical_name}
               </button>
               <div className="product-meta">
-                <span>
-                  {gameNames[item.card_printings?.game || ""] ||
-                    item.card_printings?.game}
+                <div className="product-meta-top">
+                  <span className="product-game">
+                    {gameNames[item.card_printings?.game || ""] ||
+                      item.card_printings?.game}
+                  </span>
+                  {item.card_printings?.collector_number && (
+                    <span className="product-number">
+                      #{item.card_printings.collector_number}
+                    </span>
+                  )}
+                </div>
+                <span className="product-set">
+                  {item.card_printings?.set_name}
                 </span>
-                <span>{item.card_printings?.set_name}</span>
-                {item.card_printings?.collector_number && (
-                  <span>#{item.card_printings.collector_number}</span>
-                )}
-                <span className="product-condition">
-                  {item.kind === "sealed"
-                    ? "Producto sellado"
-                    : `${variantLabel(item.condition)}${item.finish ? ` · ${variantLabel(item.finish)}` : ""}`}
-                </span>
+                <div className="product-badges">
+                  <span className="product-condition">
+                    {item.kind === "sealed"
+                      ? "Producto sellado"
+                      : `${variantLabel(item.condition)}${item.finish ? ` · ${variantLabel(item.finish)}` : ""}`}
+                  </span>
+                  {languageLabel(item.card_printings?.language) !== "Inglés" && (
+                    <span className="product-language-pending">
+                      {languageLabel(item.card_printings?.language)}
+                    </span>
+                  )}
+                </div>
               </div>
-              {languageLabel(item.card_printings?.language) !== "Inglés" && (
-                <span className="product-language-pending">
-                  {languageLabel(item.card_printings?.language)}
-                </span>
-              )}
               {stockQuantity(item) === null && (
                 <span className="stock-unconfirmed">
                   Disponibilidad por confirmar
@@ -452,7 +463,7 @@ export default function Catalog({
             <div className="detail-art">
               <ProductArt item={selected} detail />
             </div>
-            <div>
+            <div className="detail-info">
               <span className="eyebrow">
                 {gameNames[selected.card_printings?.game || ""]}
               </span>

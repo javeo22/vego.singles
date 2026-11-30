@@ -45,9 +45,9 @@ export default function SiteHeader() {
     <>
       <div className="announcement">
         <div className="wide">
-          <span>Singles · Costa Rica</span>
+          <span>Singles y sellados · Costa Rica</span>
           <span>
-            Costa Rica · <b>CRC</b>
+            Precios en <b>CRC (₡)</b>
           </span>
         </div>
       </div>
@@ -84,16 +84,23 @@ export default function SiteHeader() {
             )}
           </form>
           <div className="header-actions">
-            <button className="cart-trigger" onClick={() => setCartOpen(true)}>
-              <ShoppingCart size={27} weight="light" />
-              <span>
-                Carrito (
-                {cartLoading
-                  ? "…"
-                  : cart.reduce((n, line) => n + line.count, 0)}
-                )
-              </span>
-            </button>
+            {(() => {
+              const cartCount = cart.reduce((n, line) => n + line.count, 0);
+              return (
+                <button
+                  className={`cart-trigger${!cartLoading && cartCount > 0 ? " has-items" : ""}`}
+                  onClick={() => setCartOpen(true)}
+                >
+                  <ShoppingCart size={22} weight="regular" aria-hidden="true" />
+                  <span>
+                    Carrito{" "}
+                    <span className="cart-count">
+                      ({cartLoading ? "…" : cartCount})
+                    </span>
+                  </span>
+                </button>
+              );
+            })()}
           </div>
         </div>
         <nav className="category-nav wide" aria-label="Categorías">
