@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { OperationRole } from "@/lib/operations/types";
 import { money } from "./shared";
+import { DailyPrices } from "./daily-prices";
 import { ReviewQueue } from "./review-queue";
 
 type Exception = {
@@ -214,6 +215,7 @@ export function StoreUpdatePanel({
             <span>Todo el inventario.</span>
           </button>
         </nav>
+        {mode === "prices" && <DailyPrices />}
         {!running && (
           <section
             className="su-action"

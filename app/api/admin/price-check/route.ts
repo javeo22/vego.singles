@@ -8,6 +8,7 @@ import {
   OperationError,
   serviceClient,
 } from "@/lib/operations/server";
+import { savedPrice } from "@/lib/operations/saved-price";
 import { checkMarketPrice } from "@/lib/operations/market-sources";
 import {
   priceFingerprint,
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
       throw new OperationError("El listado está archivado", 409);
     const fingerprint = priceFingerprint(p);
     // Cached reports remain evidence snapshots: reassess dates under the current policy.
+    const dailyQuote = await savedPrice(db, input.id);
     const cached = await db
       .from("operation_jobs")
       .select("id,result,created_at")
@@ -60,7 +62,16 @@ export async function POST(request: Request) {
       prior?.version === 1 &&
       prior.fingerprint === fingerprint &&
       prior.references.length &&
-      !prior.failures.length
+      !prior.failures.length &&
+      (!dailyQuote ||
+        (!!dailyQuote.reference &&
+          prior.references.some(
+            (r) =>
+              r.feed === "tcgcsv" &&
+              r.id === dailyQuote.reference!.id &&
+              r.amount === dailyQuote.reference!.amount &&
+              r.providerUpdatedAt === dailyQuote.reference!.providerUpdatedAt,
+          )))
     ) {
       return NextResponse.json({
         report: {
@@ -130,6 +141,7 @@ export async function POST(request: Request) {
         p.finish,
         fetch,
         settings.data.policy.maxAgeHours,
+        dailyQuote,
       )),
       jobId: input.key,
     };

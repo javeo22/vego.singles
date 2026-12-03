@@ -20,6 +20,7 @@ import {
   type SourceFailure,
   type PriceCheck,
 } from "./price-verification";
+import type { SavedPrice } from "./saved-price";
 type Fetcher = typeof fetch;
 const safeDate = (value?: string | null) =>
   value && Number.isFinite(Date.parse(value))
@@ -387,6 +388,7 @@ async function tcgcsv(p: PricePrinting, finish: string, request: Fetcher) {
     pokemon: /^pok[eé]mon$/i,
     lorcana: /^(?:disney )?lorcana(?: tcg)?$/i,
     "star-wars": /^star wars unlimited$/i,
+    "one-piece": /^one piece(?: card game| tcg)?$/i,
   };
   const categories = csvEnvelope(
     z.object({ categoryId: z.number(), name: z.string() }),
@@ -535,6 +537,7 @@ async function tcgplayer(p: PricePrinting, finish: string, request: Fetcher) {
     pokemon: 3,
     lorcana: 71,
     "star-wars": 79,
+    "one-piece": 68,
   };
   const product = products.results.find(
     (c) => String(c.productId) === p.tcgplayer_product_id,
@@ -602,11 +605,25 @@ export async function checkMarketPrice(
   finish: string,
   request: Fetcher = fetch,
   maxAgeHours = 72,
+  saved?: SavedPrice | null,
 ): Promise<PriceCheck> {
   const p = { ...printing, condition, finish };
   const failures: SourceFailure[] = [];
   const sources: Array<[string, () => Promise<MarketReference[]>]> = [];
-  if (p.game === "one-piece")
+  if (
+    saved &&
+    (p.game === "one-piece" ||
+      normalizeLanguage(p.language) !== "en" ||
+      (p.treatment !== "standard" && !!p.treatment))
+  ) {
+    return assessPriceReferences(
+      p,
+      saved.reference ? [saved.reference] : [],
+      saved.reason ? [{ feed: "tcgcsv", message: saved.reason }] : [],
+      maxAgeHours,
+    );
+  }
+  if (p.game === "one-piece" && !p.tcgplayer_product_id)
     return assessPriceReferences(
       p,
       [],
@@ -614,7 +631,7 @@ export async function checkMarketPrice(
         {
           feed: "coverage",
           message:
-            "One Piece requiere evidencia de precio manual para la impresión exacta. La recepción de stock no confirma idioma ni precio.",
+            "One Piece necesita el vínculo al producto exacto o una referencia manual mientras llega la primera consulta diaria.",
         },
       ],
       maxAgeHours,
@@ -654,7 +671,14 @@ export async function checkMarketPrice(
       sources.push(["pokemontcg", () => pokemon(p, finish, request)]);
     sources.push(["tcgdex", () => tcgdex(p, finish, request)]);
   }
-  sources.push(["tcgcsv", () => tcgcsv(p, finish, request)]);
+  sources.push([
+    "tcgcsv",
+    async () => {
+      if (!saved) return tcgcsv(p, finish, request);
+      if (saved.reason) throw new CoverageError(saved.reason);
+      return saved.reference ? [saved.reference] : [];
+    },
+  ]);
   if (p.tcgplayer_product_id && process.env.TCGPLAYER_ACCESS_TOKEN)
     sources.push(["tcgplayer-direct", () => tcgplayer(p, finish, request)]);
   const settled = await Promise.allSettled(sources.map(([, load]) => load()));

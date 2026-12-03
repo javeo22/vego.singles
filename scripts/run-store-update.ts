@@ -112,7 +112,7 @@ async function main() {
               return {
                 id: item.id,
                 token: item.lease_token,
-                proof: await collectrPriceProof(item),
+                proof: item.savedPrice ?? (await collectrPriceProof(item)),
               };
             } catch {
               return {

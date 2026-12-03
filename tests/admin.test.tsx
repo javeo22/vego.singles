@@ -1211,7 +1211,16 @@ test("simple price update resumes automatically and accepts all proposed excepti
     review: accepted ? 0 : 1,
     exceptions: accepted ? [] : [exception],
   });
-  mock((_url, body) => {
+  mock((url, body) => {
+    if (url.searchParams.get("daily") === "1")
+      return json({
+        release: new Date().toISOString(),
+        automatic: false,
+        changed: 1,
+        unchanged: 2,
+        review: 0,
+        items: [],
+      });
     if (!body)
       return json(
         accepted
@@ -1229,6 +1238,7 @@ test("simple price update resumes automatically and accepts all proposed excepti
     <StoreUpdatePanel role="owner" initialMode="prices" onDone={() => {}} />,
   );
   await screen.findByText("Precios pendientes");
+  assert.ok(screen.getByText("Cambiarían de precio"));
   assert.deepEqual(calls, ["process"]);
   const user = userEvent.setup({ document: dom.window.document });
   await user.click(

@@ -1,0 +1,27 @@
+name: Daily card prices
+on:
+  schedule:
+    - cron: "37 21 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: daily-card-prices
+  cancel-in-progress: false
+jobs:
+  sync:
+    environment: daily-prices
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run prices:sync
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DAILY_PRICE_APPLY: ${{ vars.DAILY_PRICE_APPLY }}

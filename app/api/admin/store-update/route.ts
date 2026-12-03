@@ -67,6 +67,10 @@ export async function GET(request: Request) {
   try {
     const { db } = await adminClient();
     const params = new URL(request.url).searchParams;
+    if (params.get("daily") === "1")
+      return NextResponse.json(await storeRpc(db, "daily_price_summary"), {
+        headers: { "Cache-Control": "no-store" },
+      });
     if (params.get("queue") === "1") {
       const listing = params.get("listing");
       if (listing) id.parse(listing);

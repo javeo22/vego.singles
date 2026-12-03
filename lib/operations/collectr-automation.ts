@@ -15,7 +15,10 @@ const cache = new Map<
   string,
   { until: number; value: Promise<{ data: any; lastModified: string | null }> }
 >();
-async function document(url: string, request: typeof fetch) {
+async function document(
+  url: string,
+  request: typeof fetch,
+): Promise<FeedDocument> {
   if (request !== fetch) return getDocument(url, request);
   const prior = cache.get(url);
   if (prior && prior.until > Date.now()) return prior.value;
@@ -77,6 +80,13 @@ const pricesSchema = z.object({
     }),
   ),
 });
+// Checkpoint only validated feed contents so a malformed response can be retried.
+export function validateFeedDocument(url: string, data: unknown) {
+  if (url.endsWith("/products")) return productsSchema.parse(data);
+  if (url.endsWith("/prices")) return pricesSchema.parse(data);
+  if (url.endsWith("/groups")) return groupsSchema.parse(data);
+  return data;
+}
 const categories: Record<string, number> = {
   magic: 1,
   pokemon: 3,
@@ -87,16 +97,38 @@ const categories: Record<string, number> = {
 export type ClaimedStoreItem = {
   id: string;
   lease_token: string;
+  savedPrice?: import("./saved-price").SavedPrice | null;
   expected: Record<string, unknown>;
   trustedCollectr: boolean;
   printing: Record<string, any>;
   listing: Record<string, any>;
 };
+export type FeedDocument = {
+  data: any;
+  lastModified: string | null;
+  catalogHash?: string;
+};
+export type PreviousMatch = {
+  product?: {
+    productId: number;
+    groupId: number;
+    categoryId: number;
+    number: string;
+  };
+  catalogHash?: string;
+  reference?: { catalogBridge?: unknown };
+};
 export async function collectrPriceProof(
   item: ClaimedStoreItem,
   request: typeof fetch = fetch,
   now = Date.now(),
+  options: {
+    load?: (url: string, request: typeof fetch) => Promise<FeedDocument>;
+    previous?: PreviousMatch;
+    maxAgeHours?: number;
+  } = {},
 ) {
+  const { load = document, previous, maxAgeHours = 72 } = options;
   const { printing: c, listing: l } = item;
   const base = { expected: item.expected };
   if (!item.trustedCollectr && !c.identity_verified)
@@ -116,20 +148,21 @@ export async function collectrPriceProof(
   )
     return {
       ...base,
-      reason:
-        "Necesita un precio del mismo idioma; conservamos el idioma indicado en Collectr.",
+      reason: ["ja", "japanese"].includes(c.language.toLowerCase())
+        ? "Busca una referencia del mismo idioma (japonés) para esta impresión."
+        : "Busca una referencia del mismo idioma para esta impresión.",
     };
-  if (
-    !["Near Mint", "near_mint", "Sealed Product", "sealed_product"].includes(
-      l.condition,
-    )
-  )
+  const eligibleConditions =
+    c.kind === "sealed"
+      ? ["Sealed Product", "sealed_product"]
+      : ["Near Mint", "near_mint"];
+  if (!eligibleConditions.includes(l.condition))
     return { ...base, reason: "Necesita un precio de esta condición." };
   const category = categories[c.game];
   if (!category)
     return { ...base, reason: "No hay una fuente automática para este juego." };
   const groups = groupsSchema.parse(
-    (await document(`https://tcgcsv.com/tcgplayer/${category}/groups`, request))
+    (await load(`https://tcgcsv.com/tcgplayer/${category}/groups`, request))
       .data,
   ).results;
   const sourceSet =
@@ -148,29 +181,46 @@ export async function collectrPriceProof(
       reason: "No encontramos un set único. El precio actual se conserva.",
     };
   const group = matches[0];
-  const products = productsSchema.parse(
-    (
-      await document(
-        `https://tcgcsv.com/tcgplayer/${category}/${group.groupId}/products`,
-        request,
-      )
-    ).data,
-  ).results;
-  const exactCandidates = sourceProductCandidates(
-    {
-      ...c,
-      game: c.game,
-      canonical_name: c.canonical_name,
-      collector_number: c.collector_number,
-      treatment: c.treatment,
-      kind: c.kind,
-      sourceName:
-        c.metadata?.original_data?.["Product Name"] || c.canonical_name,
-    },
-    products as SourceProduct[],
-    category,
-    group.groupId,
-  ).filter((candidate) => candidate.exact);
+  const productFile = await load(
+    `https://tcgcsv.com/tcgplayer/${category}/${group.groupId}/products`,
+    request,
+  );
+  const products = productsSchema.parse(productFile.data).results;
+  // Secret Lair foil selection also depends on which variants have prices.
+  const remembered =
+    previous?.product &&
+    productFile.catalogHash &&
+    previous.catalogHash === productFile.catalogHash &&
+    previous.product.categoryId === category &&
+    previous.product.groupId === group.groupId &&
+    !previous.reference?.catalogBridge &&
+    sourceSetKey(c.game, c.set_name) !== "secret lair drop"
+      ? products.find((p) => p.productId === previous.product!.productId)
+      : undefined;
+  const exactCandidates =
+    remembered && previous?.product
+      ? [
+          {
+            product: remembered,
+            number: previous.product.number,
+            exact: true,
+            exactName: true,
+          },
+        ]
+      : sourceProductCandidates(
+          {
+            game: c.game,
+            canonical_name: c.canonical_name,
+            collector_number: c.collector_number,
+            treatment: c.treatment,
+            kind: c.kind,
+            sourceName:
+              c.metadata?.original_data?.["Product Name"] || c.canonical_name,
+          },
+          products,
+          category,
+          group.groupId,
+        ).filter((candidate) => candidate.exact);
   const fullNameMatches = exactCandidates.filter(
     (candidate) => candidate.exactName,
   );
@@ -188,9 +238,7 @@ export async function collectrPriceProof(
       .object({
         data: z.array(z.object({ code: z.string(), name: z.string() })),
       })
-      .parse(
-        (await document("https://api.scryfall.com/sets", request)).data,
-      ).data;
+      .parse((await load("https://api.scryfall.com/sets", request)).data).data;
     const matchingSets = sets.filter(
       (set) =>
         sourceSetKey("magic", set.name) === sourceSetKey("magic", c.set_name),
@@ -206,7 +254,7 @@ export async function collectrPriceProof(
           tcgplayer_id: z.number().nullable().optional(),
           flavor_name: z.string().optional(),
         })
-        .parse((await document(bridgeUrl, request)).data);
+        .parse((await load(bridgeUrl, request)).data);
       const names = [
         card.name,
         card.flavor_name,
@@ -264,7 +312,7 @@ export async function collectrPriceProof(
   };
   if (japaneseAlternateArt && !/\bJP Alternate Art\b/i.test(product.name))
     return { ...base, reason: "La referencia no confirma el arte japonés." };
-  const doc = await document(
+  const doc = await load(
     `https://tcgcsv.com/tcgplayer/${category}/${group.groupId}/prices`,
     request,
   );
@@ -276,7 +324,7 @@ export async function collectrPriceProof(
       : null;
   if (
     !updated ||
-    now - Date.parse(updated) > 72 * 3600000 ||
+    now - Date.parse(updated) > maxAgeHours * 3600000 ||
     Date.parse(updated) > now + 3600000
   )
     return {
@@ -346,6 +394,15 @@ export async function collectrPriceProof(
       ...base,
       reason: "No hay un precio positivo único para este acabado.",
     };
+  if (
+    c.tcgplayer_product_id &&
+    String(product.productId) !== String(c.tcgplayer_product_id)
+  )
+    return {
+      ...base,
+      reason:
+        "El producto encontrado difiere del vínculo guardado. Verifica la impresión.",
+    };
   const image =
     product.imageUrl &&
     /^https:\/\/(?:[a-z0-9-]+\.)*tcgplayer\.com\//.test(product.imageUrl)
@@ -354,6 +411,9 @@ export async function collectrPriceProof(
   return {
     ...base,
     matched: true,
+    ...(productFile.catalogHash
+      ? { catalogHash: productFile.catalogHash }
+      : {}),
     product: {
       productId: product.productId,
       name: product.name,

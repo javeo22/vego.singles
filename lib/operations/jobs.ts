@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { matchCandidates, type CatalogCard, type ImportRow } from "./imports";
 import { CoverageError, searchCatalog } from "./providers";
 import { checkMarketPrice, referenceToQuote } from "./market-sources";
+import { savedPrice } from "./saved-price";
 type Job = {
   id: string;
   kind: string;
@@ -113,6 +114,7 @@ export async function runNextJob(
           l.finish,
           request,
           settings.data.policy.maxAgeHours,
+          await savedPrice(db, l.listing_id),
         )),
         jobId: job.id,
       };

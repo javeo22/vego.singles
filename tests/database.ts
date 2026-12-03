@@ -122,6 +122,12 @@ export async function database(beforeOperations = "") {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      "supabase/migrations/20261203224819_daily_price_sync.sql",
+      "utf8",
+    ),
+  );
   await actor(db, owner);
   return db;
 }
