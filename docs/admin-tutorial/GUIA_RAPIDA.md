@@ -20,13 +20,15 @@ Plantillas CSV incluidas en esta carpeta:
 ## Rutina diaria
 
 1. **Nuevas variantes desde Collectr:** Actualizar tienda → Importar cartas → seleccionar el CSV → Importar y publicar. Leer nuevas/existentes/excluidas y pendientes.
-2. **Resolver pendientes:** Revisar una por una → comprobar referencia → Aceptar y publicar, o elegir precio → Guardar → Siguiente. Usar Dejar para después cuando falte información.
+2. **Resolver pendientes:** Revisar una por una → comprobar referencia → Aceptar y publicar, o elegir precio → Guardar. Usar Dejar para después cuando falte información.
 3. **Actualizar precios existentes:** elegir Actualizar precios → Actualizar precios y publicar → revisar excepciones. El cambio es fijo en **₡500 por USD**.
 4. **Recibir copias adicionales de una variante existente:** Inventario → carta → Movimiento de stock → cambio positivo, motivo y Guardar. `+1` suma una copia; no fija el total en uno.
 5. **Atender pedidos:** Solicitudes → acordar envío/cotización → reservar → registrar venta después de confirmar pago → marcar entregada después del retiro o entrega real.
 6. **Verificar el resultado:** abrir la tienda y comprobar variante, idioma, disponibilidad y precio final.
 
 ## Importar desde Collectr
+
+En **Importaciones → Importar cartas**, arrastra el CSV de Collectr o selecciónalo desde tu dispositivo. También puedes descargar la plantilla y completar una fila por variante. Revisa el nombre del archivo y el número de filas antes de pulsar **Importar y publicar**. En **Precios → Aprobar precios**, aprueba o rechaza una propuesta diaria para pasar a la siguiente. Puedes continuar después de cerrar la pantalla.
 
 Exporta la cartera como CSV y conserva los encabezados originales. Revisa el juego, nombre, set, número completo, variante, condición y cantidad. Las filas de Watchlist no son stock. El límite del importador es 2 MB y 5.000 filas por lote.
 

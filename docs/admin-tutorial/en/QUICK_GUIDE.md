@@ -20,13 +20,15 @@ CSV templates included in this folder:
 ## Daily workflow
 
 1. **Import missing variants:** Actualizar tienda → Importar cartas → CSV de Collectr → Importar y publicar. Read the counts for new, existing, excluded, and pending items.
-2. **Resolve the queue:** Revisar una por una → check the reference → accept, or choose the final price → save and publish → Siguiente. Use Dejar para después if information is missing.
+2. **Resolve the queue:** Revisar una por una → check the reference → accept, or choose the final price → save and publish. Use Dejar para después if information is missing.
 3. **Refresh prices:** choose Actualizar precios → Actualizar precios y publicar → review exceptions. Keep the fixed exchange rate at **₡500 per USD**.
 4. **Receive more copies of an existing variant:** Inventario → select the item → Movimiento de stock → positive quantity change, reason, and Guardar. `+1` adds one copy; it does not set the total to one.
 5. **Handle orders:** Solicitudes → agree on delivery and quote → reserve → record a sale after confirming payment → mark delivered after actual pickup or delivery.
 6. **Verify the result:** open the public store and check the variant, language, availability, and final selling price.
 
 ## Import from Collectr
+
+Open **Importaciones → Importar cartas** and drop a Collectr CSV or choose it from your device. You can also download the blank CSV template and fill one row per variant. Check the file name and row count before choosing **Importar y publicar**. In **Precios → Aprobar precios**, approve or reject a daily proposal to advance to the next card. Decisions are saved between visits.
 
 Export the portfolio as CSV and keep the original column headers. Check the game, name, set, complete collector number, variant, condition, and quantity. Watchlist rows are not stock. The importer limit is 2 MB and 5,000 rows per batch.
 

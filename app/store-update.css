@@ -501,3 +501,39 @@
     margin: 14px 0;
   }
 }
+
+.su-drop {
+  padding: 18px;
+  border: 2px dashed #b4b4bc;
+  border-radius: 10px;
+  background: #fff;
+}
+.su-drop[data-dragging="true"] {
+  border-color: #1b1b1e;
+  background: #f1f1f3;
+}
+.su-drop small {
+  color: #55555e;
+  font-weight: 400;
+}
+.su-approval {
+  margin: 16px 0;
+  padding: 20px;
+  background: #f6f6f8;
+  border-radius: 10px;
+}
+.su-approval h4 {
+  margin: 0;
+}
+.su-approval .su-card-name {
+  margin-top: 18px;
+  font-size: 1.25rem;
+}
+.su-proposed {
+  font-variant-numeric: tabular-nums;
+}
+.su-decisions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}

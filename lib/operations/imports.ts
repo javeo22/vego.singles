@@ -1,3 +1,5 @@
+import { normalize, parseDelimited } from "./import-csv";
+export { normalize, parseDelimited } from "./import-csv";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { games, conditions, languages } from "./types";
@@ -27,9 +29,6 @@ export type ImportRow = {
   };
   sourcePriceOverride?: { amount: number; currency: "USD" | "CRC" | "unknown" };
 };
-export function normalize(value: string) {
-  return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
-}
 export function normalizeLanguage(value: string) {
   const aliases: Record<string, string> = {
     english: "en",
@@ -72,39 +71,6 @@ export function normalizeFinish(value: string) {
       } as Record<string, string>
     )[n] || value.trim()
   );
-}
-// RFC 4180 quoting, including escaped quotes and multiline cells; TSV paste uses the same parser.
-export function parseDelimited(text: string): string[][] {
-  const delimiter = text.split(/\r?\n/, 1)[0].includes("\t") ? "\t" : ",";
-  const rows: string[][] = [];
-  let row: string[] = [],
-    cell = "",
-    quoted = false;
-  text = text.replace(/^\uFEFF/, "");
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (quoted) {
-      if (c === '"' && text[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else if (c === '"') quoted = false;
-      else cell += c;
-    } else if (c === '"' && !cell) quoted = true;
-    else if (c === delimiter) {
-      row.push(cell.trim());
-      cell = "";
-    } else if (c === "\n" || c === "\r") {
-      if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell.trim());
-      if (row.some(Boolean)) rows.push(row);
-      row = [];
-      cell = "";
-    } else cell += c;
-  }
-  if (quoted) throw new Error("Hay una celda con comillas sin cerrar");
-  row.push(cell.trim());
-  if (row.some(Boolean)) rows.push(row);
-  return rows;
 }
 const columns: Record<string, string[]> = {
   name: ["name", "product name", "card name", "carta", "nombre", "product"],

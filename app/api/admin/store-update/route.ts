@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import {
   adminClient,
+  databaseError,
   assertSameOrigin,
   body,
   OperationError,
@@ -32,6 +33,15 @@ const schema = z.discriminatedUnion("action", [
       text: z.string().min(1),
     })
     .strict(),
+  z
+    .object({
+      action: z.literal("dailyDecision"),
+      id,
+      release: z.string().datetime({ offset: true }),
+      decision: z.enum(["approved", "rejected"]),
+    })
+    .strict(),
+  z.object({ action: z.literal("reject"), id }).strict(),
   z.object({ action: z.literal("process"), id }).strict(),
   z.object({ action: z.literal("accept"), id }).strict(),
   z
@@ -97,13 +107,30 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     assertSameOrigin(request);
-    const { role, user } = await adminClient();
+    const { db: admin, role, user } = await adminClient();
     if (role === "stock")
       throw new OperationError(
         "Un propietario o revisor puede actualizar precios.",
         403,
       );
     const input = schema.parse(await body(request));
+    if (input.action === "reject") {
+      const result = await admin.rpc("reject_store_price", {
+        p_item: input.id,
+      });
+      if (result.error) databaseError(result.error);
+      return NextResponse.json({ decision: result.data });
+    }
+    if (input.action === "dailyDecision") {
+      const result = await admin.rpc("decide_daily_price", {
+        p_release: input.release,
+        p_listing: input.id,
+        p_decision: input.decision,
+      });
+      if (result.error) databaseError(result.error);
+      if (result.data === "approved") revalidatePath("/");
+      return NextResponse.json({ decision: result.data });
+    }
     const db = serviceClient(
       "La actualización automática necesita la clave de servidor.",
     );

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { OperationRole } from "@/lib/operations/types";
 import { money } from "./shared";
 import { DailyPrices } from "./daily-prices";
+import { CollectrUpload, type UploadFile } from "./collectr-upload";
 import { ReviewQueue } from "./review-queue";
 
 type Exception = {
@@ -62,7 +63,7 @@ export function StoreUpdatePanel({
       role === "reviewer" ? "prices" : initialMode,
     ),
     [data, setData] = useState<Summary | null>(null),
-    [file, setFile] = useState<{ name: string; text: string } | null>(null),
+    [file, setFile] = useState<UploadFile | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
@@ -140,6 +141,7 @@ export function StoreUpdatePanel({
           : { action: "prices", key: key.current, reviewOnly },
       );
       setData(next);
+      if (mode === "import" && !reviewOnly) setFile(null);
       setPage(0);
       key.current = null;
     } catch (e) {
@@ -215,7 +217,7 @@ export function StoreUpdatePanel({
             <span>Todo el inventario.</span>
           </button>
         </nav>
-        {mode === "prices" && <DailyPrices />}
+        {mode === "prices" && <DailyPrices canEdit={canEdit} />}
         {!running && (
           <section
             className="su-action"
@@ -227,32 +229,15 @@ export function StoreUpdatePanel({
           >
             {mode === "import" ? (
               <>
-                <label className="su-upload">
-                  CSV de Collectr
-                  <input
-                    type="file"
-                    accept=".csv,text/csv"
-                    disabled={loading || busy || role !== "owner"}
-                    onChange={async (e) => {
-                      setError("");
-                      const selected = e.target.files?.[0];
-                      if (!selected) {
-                        setFile(null);
-                        return;
-                      }
-                      if (selected.size > 2000000) {
-                        setError("El archivo supera 2 MB.");
-                        setFile(null);
-                        return;
-                      }
-                      setFile({
-                        name: selected.name,
-                        text: await selected.text(),
-                      });
-                      key.current = null;
-                    }}
-                  />
-                </label>
+                <CollectrUpload
+                  disabled={loading || busy || role !== "owner"}
+                  file={file}
+                  onFile={(value) => {
+                    setFile(value);
+                    key.current = null;
+                    setError("");
+                  }}
+                />
                 <p>
                   Solo añadimos variantes que no existen. Repetir el archivo
                   conserva el stock actual.

@@ -229,3 +229,79 @@ test("a retry resumes saved set files and both listings use the same dated marke
   assert.equal((await syncDailyPrices(db, false, request)).skipped, true);
   assert.equal(calls.get("prices"), 2);
 });
+
+test("reviewers can decide each daily price once and cannot approve changed stock or prices", async () => {
+  const db = await database();
+  const get = async (sql: string, args: unknown[] = []) =>
+    (await db.query<{ v: any }>(sql, args)).rows[0]?.v;
+  try {
+    const approve = await listing(db),
+      reject = await listing(db),
+      stale = await listing(db);
+    await db.exec(
+      "reset role; alter role service_role bypassrls; update operation_settings set fx_mode='fixed',fx=500",
+    );
+    await actor(db, owner, "service_role");
+    const release = new Date().toISOString();
+    const items = await get("select daily_price_inventory(null,50) v");
+    const rows = items.map((item: any) => ({
+      ...item,
+      proof: {
+        matched: true,
+        product: { productId: 123 },
+        reference: {
+          amount: 30,
+          currency: "USD",
+          feed: "tcgcsv",
+          productId: "123",
+          finish: item.identity.finish,
+          providerUpdatedAt: release,
+          sourceUrl: "https://www.tcgplayer.com/product/123",
+        },
+      },
+    }));
+    await get("select finish_daily_prices($1,$2,false) v", [
+      release,
+      JSON.stringify(rows),
+    ]);
+    const decide = (id: string, value: string) =>
+      get("select decide_daily_price($1,$2,$3) v", [release, id, value]);
+    const { stock, reviewer } = await import("./database");
+    await actor(db, stock);
+    await assert.rejects(decide(reject, "rejected"), /permiso/i);
+    await actor(db, reviewer);
+    assert.equal(await decide(approve, "approved"), "approved");
+    assert.equal(await decide(approve, "rejected"), "approved");
+    assert.equal(await decide(reject, "rejected"), "rejected");
+    assert.equal(await decide(reject, "approved"), "rejected");
+    await db.exec("reset role");
+    await db.query("update listings set approved_price_crc=8000 where id=$1", [
+      stale,
+    ]);
+    await actor(db, reviewer);
+    await assert.rejects(decide(stale, "approved"), /Cambió/);
+    const report = await get("select daily_price_summary() v");
+    assert.equal(report.items.filter((i: any) => i.decision).length, 2);
+    assert.equal(
+      await get("select approved_price_crc v from listings where id=$1", [
+        approve,
+      ]),
+      15000,
+    );
+    assert.equal(
+      await get("select approved_price_crc v from listings where id=$1", [
+        reject,
+      ]),
+      10000,
+    );
+    assert.equal(
+      await get(
+        "select count(*)::integer v from price_proposals where reviewed_by=$1",
+        [reviewer],
+      ),
+      1,
+    );
+  } finally {
+    await db.close();
+  }
+});

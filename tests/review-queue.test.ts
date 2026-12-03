@@ -246,3 +246,40 @@ test("queue mutations require a server-backed reviewer and cannot resolve a supe
     await db.close();
   }
 });
+
+test("rejecting a proposed import price closes it without publishing or releasing inventory", async () => {
+  const { db, id, card } = await setup();
+  try {
+    await db.exec("reset role");
+    await db.query(
+      "update store_update_items set result=result||jsonb_build_object('canAccept',true,'after',1500) where id=$1",
+      [card.id],
+    );
+    await actor(db, stock);
+    await assert.rejects(
+      db.query("select reject_store_price($1)", [card.id]),
+      /permiso/i,
+    );
+    await actor(db, owner);
+    for (let attempt = 0; attempt < 2; attempt++)
+      await db.query("select reject_store_price($1)", [card.id]);
+    assert.equal((await selected(db, id)).status, "rejected");
+    const queue = (await db.query<any>("select store_review_queue() data"))
+      .rows[0].data;
+    assert.equal(queue.items.length, 0);
+    await db.exec("reset role");
+    const row = (
+      await db.query<any>(
+        "select approved_price_crc,published,(select bool_and(quarantined) from stock_lots where listing_id=$1) quarantined from listings where id=$1",
+        [id],
+      )
+    ).rows[0];
+    assert.deepEqual(row, {
+      approved_price_crc: 0,
+      published: false,
+      quarantined: true,
+    });
+  } finally {
+    await db.close();
+  }
+});

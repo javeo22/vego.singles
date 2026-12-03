@@ -1,3 +1,4 @@
+import { requireCollectrColumns } from "./import-csv";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
 import { parseImport, normalizeFinish, normalize } from "./imports";
@@ -43,12 +44,7 @@ export async function importCollectr(
     defaultLanguage: "en",
     sourceCurrency: "unknown",
   });
-  if (
-    !["portfolio name", "product name", "category", "variance"].every(
-      (header) => parsed.headers.some((h) => normalize(h) === header),
-    )
-  )
-    throw new Error("Sube el archivo CSV exportado desde Collectr.");
+  requireCollectrColumns(parsed.headers);
   const [printings, listings] = await Promise.all([
     all(db, "card_printings"),
     all(db, "listings"),

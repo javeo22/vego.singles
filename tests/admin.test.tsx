@@ -22,7 +22,7 @@ Object.defineProperty(globalThis, "navigator", {
   configurable: true,
 });
 const React = await import("react");
-const { render, screen, within, cleanup, waitFor } =
+const { render, screen, within, cleanup, waitFor, fireEvent } =
   await import("@testing-library/react");
 const { default: userEvent } = await import("@testing-library/user-event");
 const { InventoryPanel } = await import("../components/admin/inventory");
@@ -1174,7 +1174,25 @@ test("simple Collectr upload processes automatically without location, language 
   const file = new dom.window.File([csv], "export.csv", { type: "text/csv" });
   Object.defineProperty(file, "text", { value: async () => csv });
   const user = userEvent.setup({ document: dom.window.document });
-  await user.upload(screen.getByLabelText("CSV de Collectr"), file);
+  assert.ok(screen.getByRole("link", { name: "descarga la plantilla CSV" }));
+  const invalid = new dom.window.File(["wrong"], "bad.csv", {
+    type: "text/csv",
+  });
+  Object.defineProperty(invalid, "text", { value: async () => "wrong\ncard" });
+  await user.upload(screen.getByLabelText("CSV de Collectr"), invalid);
+  await screen.findByText(/Faltan columnas de Collectr/);
+  assert.equal(
+    (
+      screen.getByRole("button", {
+        name: "Importar y publicar",
+      }) as HTMLButtonElement
+    ).disabled,
+    true,
+  );
+  fireEvent.drop(screen.getByLabelText("CSV de Collectr").parentElement!, {
+    dataTransfer: { files: [file] },
+  });
+  await screen.findByText("export.csv · 1 fila lista para importar.");
   await user.click(screen.getByRole("button", { name: "Importar y publicar" }));
   await screen.findByText("Actualización terminada");
   assert.deepEqual(
@@ -1248,7 +1266,7 @@ test("simple price update resumes automatically and accepts all proposed excepti
   assert.deepEqual(calls, ["process", "accept"]);
 });
 
-test("guided review saves one card, waits for Next, resolves a manual price and completes the queue", async () => {
+test("guided review advances after approval and after saving a manual price", async () => {
   const { ReviewQueue } = await import("../components/admin/review-queue");
   window.localStorage.clear();
   const other = "00000000-0000-4000-8000-000000000023";
@@ -1328,21 +1346,18 @@ test("guided review saves one card, waits for Next, resolves a manual price and 
     true,
   );
   await user.click(screen.getByRole("button", { name: "Aceptar y publicar" }));
-  await screen.findByText("Resuelta y publicada");
-  assert.ok(screen.getByRole("heading", { name: "Alpha" }));
+
   assert.equal(saved[0].price, null);
-  await user.click(screen.getByRole("button", { name: "Siguiente" }));
   await screen.findByRole("heading", { name: "Beta" });
   await user.type(screen.getByLabelText("Precio final en colones"), "1500");
   await user.click(
     screen.getByRole("button", { name: "Guardar precio y publicar" }),
   );
-  await screen.findByText("Resuelta y publicada");
+  await screen.findByText("Sin pendientes");
   assert.equal(saved[1].price, 1500);
   assert.equal(saved[1].action, "review");
   assert.deepEqual(saved[1].expected, { priceRevision: 0 });
   assert.equal(screen.queryByLabelText("Ubicación") === null, true);
-  await user.click(screen.getByRole("button", { name: "Terminar recorrido" }));
   await screen.findByText("Sin pendientes");
   assert.ok(screen.getByText("Pendientes: 0"));
   window.localStorage.clear();
@@ -1448,5 +1463,63 @@ test("a fixed 500 exchange is labeled as a store setting without an expired-rate
   assert.equal(
     screen.queryByText("Falta configurar el cambio USD/CRC") === null,
     true,
+  );
+});
+
+test("daily review keeps a failed decision open, advances after each saved decision and resumes from the server", async () => {
+  const { DailyPrices } = await import("../components/admin/daily-prices");
+  const items = [
+    { id, name: "Alpha" },
+    { id: "second", name: "Beta" },
+  ].map((card) => ({
+    ...card,
+    decision: null as string | null,
+    set: "Test",
+    number: "1",
+    finish: "Foil",
+    condition: "Near Mint",
+    language: "en",
+    treatment: "standard",
+    outcome: "changed",
+    before: 1000,
+    after: 1100,
+  }));
+  let fail = true;
+  mock((_url, body) => {
+    if (!body)
+      return json({
+        release: new Date().toISOString(),
+        automatic: false,
+        changed: 2,
+        unchanged: 0,
+        review: 0,
+        items,
+      });
+    if (fail) {
+      fail = false;
+      return json({ error: "Intenta de nuevo." }, 503);
+    }
+    const card = items.find((i) => i.id === body.id)!;
+    card.decision = body.decision;
+    return json({ decision: card.decision });
+  });
+  const user = userEvent.setup({ document: dom.window.document });
+  const view = render(<DailyPrices canEdit />);
+  await user.click(
+    await screen.findByRole("button", { name: "Aprobar precio" }),
+  );
+  await screen.findByText("Intenta de nuevo.");
+  assert.ok(screen.getAllByRole("heading", { name: "Alpha" }).length > 0);
+  await user.click(screen.getByRole("button", { name: "Aprobar precio" }));
+  await screen.findByText("Alpha · Precio aprobado.");
+  view.unmount();
+  render(<DailyPrices canEdit />);
+  await user.click(
+    await screen.findByRole("button", { name: "Rechazar propuesta" }),
+  );
+  await screen.findByText("Terminaste las propuestas de este informe.");
+  assert.deepEqual(
+    items.map((i) => i.decision),
+    ["approved", "rejected"],
   );
 });

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { languageLabel, variantLabel } from "@/lib/catalog";
 import { money } from "./shared";
 
 type Report = {
@@ -13,16 +14,90 @@ type Report = {
     name: string;
     set: string;
     finish: string;
+    number: string | null;
+    condition: string;
+    language: string;
+    treatment: string;
+    outcome: "changed" | "applied" | "review";
+    decision: "approved" | "rejected" | null;
     before: number;
     after: number | null;
     reason: string | null;
     source: string | null;
   }>;
 };
-export function DailyPrices() {
+export function DailyPrices({ canEdit }: { canEdit: boolean }) {
   const [report, setReport] = useState<Report | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [page, setPage] = useState(0);
+  const [loadingKey, setLoadingKey] = useState(0),
+    [saving, setSaving] = useState(false),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  const submitting = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const pending =
+    report?.items.filter(
+      (item) =>
+        item.after !== null &&
+        item.after !== item.before &&
+        (item.outcome === "changed" || item.outcome === "review") &&
+        !item.decision,
+    ) ?? [];
+  const card = pending[0];
+  const decided = report?.items.filter((item) => item.decision).length ?? 0;
+  async function decide(decision: "approved" | "rejected") {
+    if (!canEdit || !report || !card || submitting.current) return;
+    submitting.current = true;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/store-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "dailyDecision",
+          release: report.release,
+          id: card.id,
+          decision,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok || !["approved", "rejected"].includes(data.decision))
+        throw new Error(data.error || "No se pudo guardar la decisión.");
+      setReport((current) =>
+        current?.release === report.release
+          ? {
+              ...current,
+              items: current.items.map((i) =>
+                i.id === card.id ? { ...i, decision: data.decision } : i,
+              ),
+            }
+          : current,
+      );
+      setNotice(
+        `${card.name} · ${data.decision === "approved" ? "Precio aprobado" : "Propuesta rechazada"}.`,
+      );
+      heading.current?.focus();
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "No se pudo guardar. Intenta de nuevo.",
+      );
+    } finally {
+      submitting.current = false;
+      setSaving(false);
+    }
+  }
+  function reload() {
+    setNotice("");
+    setError("");
+    setState("loading");
+    setPage(0);
+    setLoadingKey((k) => k + 1);
+  }
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/admin/store-update?daily=1", {
@@ -41,7 +116,7 @@ export function DailyPrices() {
         if (!controller.signal.aborted) setState("error");
       });
     return () => controller.abort();
-  }, []);
+  }, [loadingKey]);
   return (
     <section className="su-progress" aria-label="Precios diarios">
       <h3>
@@ -50,7 +125,10 @@ export function DailyPrices() {
       {state === "loading" ? (
         <p role="status">Cargando precios diarios…</p>
       ) : state === "error" ? (
-        <p role="alert">No se pudo cargar el informe diario.</p>
+        <p role="alert">
+          No se pudo cargar el informe diario.{" "}
+          <button onClick={reload}>Reintentar</button>
+        </p>
       ) : !report ? (
         <p>Aún no hay una consulta diaria completada.</p>
       ) : (
@@ -78,6 +156,98 @@ export function DailyPrices() {
               <span>Para revisar</span>
             </div>
           </div>
+          {canEdit && (
+            <section className="su-approval" aria-label="Aprobación de precios">
+              <div className="su-progress-title">
+                <h4 ref={heading} tabIndex={-1}>
+                  Aprobar precios
+                </h4>
+                <span>{pending.length} pendientes</span>
+              </div>
+              {card ? (
+                <>
+                  <h4 className="su-card-name">{card.name}</h4>
+                  <p>
+                    {[
+                      card.set,
+                      card.number && `#${card.number}`,
+                      languageLabel(card.language),
+                      variantLabel(card.finish),
+                      variantLabel(card.condition),
+                      card.treatment !== "standard" && card.treatment,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <p className="su-proposed">
+                    Actual <strong>{money(card.before)}</strong> → Propuesto{" "}
+                    <strong>{money(card.after!)}</strong>{" "}
+                    {card.before > 0 && (
+                      <span>
+                        (
+                        {new Intl.NumberFormat("es-CR", {
+                          style: "percent",
+                          signDisplay: "always",
+                          maximumFractionDigits: 1,
+                        }).format((card.after! - card.before) / card.before)}
+                        )
+                      </span>
+                    )}
+                  </p>
+                  <p>
+                    {card.reason}{" "}
+                    {card.source && (
+                      <a href={card.source} target="_blank" rel="noreferrer">
+                        Ver referencia de TCGplayer
+                      </a>
+                    )}
+                  </p>
+                  <div className="su-decisions">
+                    <button
+                      className="button"
+                      disabled={saving}
+                      onClick={() => decide("approved")}
+                    >
+                      Aprobar precio
+                    </button>
+                    <button
+                      className="button secondary"
+                      disabled={saving}
+                      onClick={() => decide("rejected")}
+                    >
+                      Rechazar propuesta
+                    </button>
+                  </div>
+                  <p>
+                    <small>
+                      Rechazar conserva el precio actual para esta propuesta
+                      diaria.
+                    </small>
+                  </p>
+                </>
+              ) : (
+                <p>
+                  {decided
+                    ? "Terminaste las propuestas de este informe."
+                    : "Este informe no tiene precios propuestos pendientes."}
+                </p>
+              )}
+              <div role="status">{saving ? "Guardando decisión…" : notice}</div>
+              {error && (
+                <div role="alert">
+                  {error}{" "}
+                  <button className="button secondary" onClick={reload}>
+                    Recargar cola
+                  </button>{" "}
+                  {card && (
+                    <a href={`/admin/precios?listing=${card.id}`}>
+                      Revisar ficha
+                    </a>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
           {report.items.length > 0 && (
             <details>
               <summary>Ver cartas y fuentes</summary>
@@ -88,7 +258,13 @@ export function DailyPrices() {
                     <p>
                       {item.set} · {item.finish}
                     </p>
-                    <p>{item.reason}</p>
+                    <p>
+                      {item.decision === "approved"
+                        ? "Aprobada"
+                        : item.decision === "rejected"
+                          ? "Rechazada"
+                          : item.reason}
+                    </p>
                   </div>
                   <div className="su-price-change">
                     <span>{money(item.before)}</span>

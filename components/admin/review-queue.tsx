@@ -93,7 +93,8 @@ export function ReviewQueue({
     [note, setNote] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const card = queue.selected;
-  const resolved = !!card && ["updated", "unchanged"].includes(card.status);
+  const resolved =
+    !!card && ["updated", "unchanged", "rejected"].includes(card.status);
   const canEdit = role !== "stock";
   useEffect(() => {
     let active = true;
@@ -186,10 +187,11 @@ export function ReviewQueue({
       setLoading(false);
     }
   }
-  async function save() {
+  async function save(reject = false) {
     if (!card || !canEdit) return;
     const amount = Number(price);
     if (
+      !reject &&
       manual &&
       (!Number.isInteger(amount) || amount < 1 || amount > 100000000)
     ) {
@@ -202,22 +204,29 @@ export function ReviewQueue({
       const response = await fetch("/api/admin/store-update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "review",
-          id: card.id,
-          expected: card.expected,
-          price: manual ? amount : null,
-          source: manual ? source.trim() : "",
-          note: manual ? note.trim() : "",
-        }),
+        body: JSON.stringify(
+          reject
+            ? { action: "reject", id: card.id }
+            : {
+                action: "review",
+                id: card.id,
+                expected: card.expected,
+                price: manual ? amount : null,
+                source: manual ? source.trim() : "",
+                note: manual ? note.trim() : "",
+              },
+        ),
       });
       const result = await response.json();
-      if (!response.ok || !result.published)
+      if (
+        !response.ok ||
+        (reject ? result.decision !== "rejected" : !result.published)
+      )
         throw new Error(
           result.error || result.reason || "Esta carta sigue pendiente.",
         );
-      await select(session.ids, session.index);
-      onDone("Precio guardado y publicado.");
+      await select(session.ids, session.index + 1);
+      onDone(reject ? "Propuesta rechazada." : "Precio guardado y publicado.");
       onResolved();
     } catch (e) {
       setError(
@@ -359,7 +368,11 @@ export function ReviewQueue({
               </p>
               {resolved ? (
                 <div className="rq-saved" role="status">
-                  <strong>Resuelta y publicada</strong>
+                  <strong>
+                    {card.status === "rejected"
+                      ? "Propuesta rechazada"
+                      : "Resuelta y publicada"}
+                  </strong>
                   <p>Precio final: {money(card.before)}</p>
                 </div>
               ) : (
@@ -403,6 +416,13 @@ export function ReviewQueue({
                         onClick={() => save()}
                       >
                         {saving ? "Guardando…" : "Aceptar y publicar"}
+                      </button>
+                      <button
+                        className="button secondary"
+                        disabled={!canEdit || saving || queue.running}
+                        onClick={() => save(true)}
+                      >
+                        Rechazar propuesta
                       </button>
                       <button
                         className="price-text-action"
