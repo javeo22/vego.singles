@@ -372,6 +372,24 @@ test("product details expose the variant and add the selected card", async () =>
   assert.equal(screen.queryByRole("dialog", { name: "Sol Ring" }), null);
 });
 
+test("published cards link to standalone pages and still open in the catalog dialog", async () => {
+  const id = crypto.randomUUID();
+  const card = { ...displayExamples[1], id, sample: false };
+  const user = shop([card]);
+  const link = screen.getByRole("link", { name: "Sol Ring" });
+  const path = `/productos/sol-ring-${id}`;
+  assert.equal(link.getAttribute("href"), path);
+  await user.click(link);
+  assert.equal(window.location.pathname, "/");
+  const detail = within(screen.getByRole("dialog", { name: "Sol Ring" }));
+  assert.equal(
+    detail
+      .getByRole("link", { name: "Abrir página del producto" })
+      .getAttribute("href"),
+    path,
+  );
+});
+
 test("inventory stock/status filters and overview use supplied live records", async () => {
   const user = userEvent.setup({ document: dom.window.document });
   const base = {

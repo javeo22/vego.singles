@@ -179,3 +179,22 @@ export function comparePrice(a: Listing, b: Listing, ascending = true) {
     )
   );
 }
+
+export function browsableGames(items: Listing[]) {
+  const games = new Set(
+    items
+      .filter((item) => !item.sample && stockQuantity(item) !== 0)
+      .map((item) => item.card_printings?.game),
+  );
+  return Object.keys(gameNames).filter((game) => games.has(game));
+}
+
+export function treatmentLabel(value?: string) {
+  if (!value || value.trim().toLowerCase() === "standard") return "";
+  return value
+    .replaceAll("_", " ")
+    .replace(
+      /(^|\/\s*)(\p{L})/gu,
+      (_, prefix, letter) => prefix + letter.toUpperCase(),
+    );
+}

@@ -17,11 +17,12 @@ import {
   type Listing,
 } from "@/lib/catalog";
 import ProductArt from "./product-art";
+import ProductName from "./product-name";
+import ProductDetails from "./product-details";
 import { useShop } from "./shop-provider";
 import { defaultFilters } from "@/lib/shop-state";
 import {
   facetOptions,
-  facetValues,
   facetLabel,
   matchesFacets,
   specificFacets,
@@ -344,12 +345,7 @@ export default function Catalog({
               <ProductArt item={item} />
             </button>
             <div className="product-body">
-              <button
-                className="product-name"
-                onClick={() => openProduct(item.id)}
-              >
-                {item.card_printings?.canonical_name}
-              </button>
+              <ProductName item={item} className="product-name" />
               <div className="product-meta">
                 <div className="product-meta-top">
                   <span className="product-game">
@@ -452,99 +448,7 @@ export default function Catalog({
         }}
       >
         {selected && (
-          <div className="product-detail">
-            <button
-              className="icon-button detail-close"
-              aria-label="Cerrar detalles de la carta"
-              onClick={closeDetail}
-            >
-              <X size={23} />
-            </button>
-            <div className="detail-art">
-              <ProductArt item={selected} detail />
-            </div>
-            <div className="detail-info">
-              <span className="eyebrow">
-                {gameNames[selected.card_printings?.game || ""]}
-              </span>
-              <h2 id="product-detail-title">
-                {selected.card_printings?.canonical_name}
-              </h2>
-              <p className="muted">{selected.card_printings?.set_name}</p>
-              <dl className="variant-details">
-                {selected.card_printings?.collector_number && (
-                  <div>
-                    <dt>Número de colección</dt>
-                    <dd>{selected.card_printings.collector_number}</dd>
-                  </div>
-                )}
-                <div>
-                  <dt>Condición</dt>
-                  <dd>{variantLabel(selected.condition)}</dd>
-                </div>
-                <div>
-                  <dt>Idioma</dt>
-                  <dd>{languageLabel(selected.card_printings?.language)}</dd>
-                </div>
-                {selected.finish && (
-                  <div>
-                    <dt>Acabado</dt>
-                    <dd>{variantLabel(selected.finish)}</dd>
-                  </div>
-                )}
-                {specificFacets(
-                  selected.card_printings?.game || "",
-                  selected.kind || "single",
-                ).map(([field, label]) => (
-                  <div key={field}>
-                    <dt>{label}</dt>
-                    <dd>
-                      {facetValues(selected, field)
-                        .filter((value) => value !== "multicolor")
-                        .map((value) =>
-                          facetLabel(
-                            field,
-                            value,
-                            selected.card_printings?.game || "",
-                          ),
-                        )
-                        .join(" · ") || "Por confirmar"}
-                    </dd>
-                  </div>
-                ))}
-                {selected.treatment && selected.treatment !== "standard" && (
-                  <div>
-                    <dt>Edición</dt>
-                    <dd>{variantLabel(selected.treatment)}</dd>
-                  </div>
-                )}
-              </dl>
-              <strong className="detail-price">
-                {formatPrice(selected.approved_price_crc)}
-              </strong>
-              <button
-                className="button"
-                disabled={stockQuantity(selected) === 0}
-                onClick={() => {
-                  add(selected);
-                  if (stockQuantity(selected) === null) setCartOpen(true);
-                  closeDetail();
-                }}
-              >
-                <ShoppingCart size={20} />
-                {stockQuantity(selected) === 0
-                  ? "Agotado"
-                  : stockQuantity(selected) === null
-                    ? "Consultar"
-                    : "Agregar"}
-              </button>
-              <p className="small-note">
-                {selected.sample
-                  ? "Precio de referencia. Confirma disponibilidad."
-                  : "Agregar al carrito no reserva esta carta."}
-              </p>
-            </div>
-          </div>
+          <ProductDetails item={selected} onClose={closeDetail} />
         )}
       </dialog>
     </section>

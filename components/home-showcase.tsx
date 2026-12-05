@@ -8,6 +8,7 @@ import {
   type Listing,
 } from "@/lib/catalog";
 import ProductArt from "./product-art";
+import ProductName from "./product-name";
 import { useShop } from "./shop-provider";
 
 export default function HomeShowcase({ initial }: { initial: Listing[] }) {
@@ -61,12 +62,7 @@ export default function HomeShowcase({ initial }: { initial: Listing[] }) {
               </button>
               <div className="showcase-card-info">
                 <div>
-                  <button
-                    className="showcase-name"
-                    onClick={() => openProduct(item.id)}
-                  >
-                    {item.card_printings?.canonical_name}
-                  </button>
+                  <ProductName item={item} className="showcase-name" />
                   <span>{item.card_printings?.set_name}</span>
                   {stockQuantity(item) === 0 && (
                     <span className="showcase-stock">Agotado</span>
