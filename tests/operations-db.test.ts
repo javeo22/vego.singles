@@ -722,6 +722,8 @@ test("legacy variant constraints and partial uniqueness support receipts while t
     insert into stock_lots(listing_id,location_code,quantity,owner_id) values('00000000-0000-4000-8000-000000000096','UNASSIGNED',2,'javi');
     create function admin_legacy_mutation() returns text language sql security definer as $$ select 'bypass'::text $$;
     grant execute on function admin_legacy_mutation() to public,authenticated;
+    create function create_public_purchase_request(jsonb,text,text,text) returns integer language sql as $$ select 1 $$;
+    grant execute on function create_public_purchase_request(jsonb,text,text,text) to public,anon,authenticated;
   `);
   try {
     const id = "00000000-0000-4000-8000-000000000096";
@@ -740,5 +742,12 @@ test("legacy variant constraints and partial uniqueness support receipts while t
     const owner = (await upgraded.query<any>("select owner_id,quantity from stock_lots where listing_id=$1 and location_code='SHELF1' and owner_id='javi'", [id])).rows[0];
     assert.deepEqual(owner, { owner_id: "javi", quantity: 2 });
     await assert.rejects(upgraded.query("select admin_legacy_mutation()"), /permission denied/);
+    const permissions = await upgraded.query(
+      `select has_function_privilege('anon', oid, 'execute') as anon,
+              has_function_privilege('authenticated', oid, 'execute') as signed_in,
+              has_function_privilege('service_role', oid, 'execute') as service
+         from pg_proc where oid = 'public.create_public_purchase_request(jsonb,text,text,text)'::regprocedure`,
+    );
+    assert.deepEqual(permissions.rows, [{ anon: false, signed_in: false, service: true }]);
   } finally { await upgraded.close(); }
 });

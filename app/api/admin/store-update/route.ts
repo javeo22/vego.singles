@@ -48,7 +48,7 @@ const schema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("review"),
       id,
-      expected: z.record(z.unknown()),
+      expected: z.record(z.string(), z.unknown()),
       price: z.number().int().min(1).max(100000000).nullable(),
       source: z
         .string()

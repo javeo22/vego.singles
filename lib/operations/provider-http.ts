@@ -55,7 +55,7 @@ export const scryfallCard = z.object({
     )
     .optional(),
   tcgplayer_id: z.number().nullable().optional(),
-  prices: z.record(z.string().nullable()).optional(),
+  prices: z.record(z.string(), z.string().nullable()).optional(),
 });
 export const pokemonCard = z.object({
   id: z.string(),
@@ -68,7 +68,7 @@ export const pokemonCard = z.object({
       url: z.string(),
       updatedAt: z.string().optional(),
       prices: z
-        .record(z.object({ market: z.number().nullable().optional() }))
+        .record(z.string(), z.object({ market: z.number().nullable().optional() }))
         .optional(),
     })
     .optional(),

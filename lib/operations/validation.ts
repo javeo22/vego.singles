@@ -171,7 +171,7 @@ export const importSchema = z
     mode: z.enum(["receipt", "snapshot"]),
     defaultGame: z.enum(games).default("pokemon"),
     reference: z.string().trim().max(120).default(""),
-    mapping: z.record(z.string()).default({}),
+    mapping: z.record(z.string(), z.string()).default({}),
     defaultLanguage: z.enum([...languages, "unknown"]).default("unknown"),
     sourceCurrency: z.enum(["USD", "CRC", "unknown"]).default("unknown"),
   })

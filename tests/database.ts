@@ -134,6 +134,12 @@ export async function database(beforeOperations = "") {
       "utf8",
     ),
   );
+  await db.exec(
+    await readFile(
+      "supabase/migrations/20261205003956_restrict_legacy_purchase_request.sql",
+      "utf8",
+    ),
+  );
   await actor(db, owner);
   return db;
 }
